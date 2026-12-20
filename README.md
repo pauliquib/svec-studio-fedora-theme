@@ -9,6 +9,7 @@ installed on its own.
 | [`icons/`](icons) | **Outline Icons**: an outline icon pack in Accent, White and Black variants | see [`icons/README.md`](icons/README.md) |
 | [`search-bar/`](search-bar) | **Plasma Search Bar**: a VS Code–style command palette in the KDE panel, with live KRunner results and prefix modes | `cd search-bar && ./install.sh` |
 | [`taskbar/`](taskbar) | **Expanding Icons Task Manager**: an icon-only task manager whose icons expand into a label on hover | `cd taskbar && ./install.sh` |
+| [`taskbar/windows/`](taskbar/windows) | **Svec Studio Taskbar for Windows 11**: the same expanding icons as a separate bar on every monitor | see [`taskbar/windows/README.md`](taskbar/windows/README.md) |
 
 Each part was developed in this repository. Its history was imported from the earlier separate projects.
 

@@ -1,0 +1,14 @@
+{
+  "thickness": 48,
+  "autoHide": true,
+  "reserveScreenSpace": false,
+  "onlyCurrentScreen": true,
+  "labelSource": 0,
+  "maxLabelWidth": 240,
+  "accentLabels": false,
+  "legibilityMode": 2,
+  "iconSpacing": 1,
+  "alignment": 1,
+  "minimizeActive": true,
+  "hoverAnimationSpeed": 100
+}
