@@ -65,8 +65,8 @@ features listed below; see its [README](windows/README.md) for the installation 
 ## Installation
 
 ```sh
-git clone https://github.com/pauliquib/svec-studio-taskbar.git
-cd svec-studio-taskbar
+git clone https://github.com/pauliquib/svec-studio-fedora-theme.git
+cd svec-studio-fedora-theme/taskbar
 ./install.sh
 ```
 
