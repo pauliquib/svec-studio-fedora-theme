@@ -1,72 +1,55 @@
 # Svec Studio Icons
 
-Icon pack pro Fedoru / KDE Plasma ve stylu [Svec Studio](https://github.com/pauliquib/svec-studio) — outline SVG ikony (`viewBox="0 0 24 24"`, `stroke="currentColor"`, `stroke-width="1.75"`).
+Part of [Svec Studio Fedora theme](../README.md).
 
-Pack pokrývá **všechna jména, která obsahuje Breeze** (7 100+) — buď přímým mapováním na Svec Studio glyphy, nebo dogenerovanými ikonami (`build.py` při buildu načte nainstalovaný Breeze a pro každé chybějící jméno vybere glyph podle klíčových slov / neutrální per kontext). Po aktivaci tedy přebarvuje celý systém včetně System Tray, Plasma appletů a KCM stránek — žádný barevný Breeze fallback.
-
-## Varianty
-
-| Téma | Verze | Chování |
-|------|-------|---------|
-| `SvecStudio-Accent` | v2 | `ColorScheme-Accent` → Plasma přebarví podle **akcentní barvy** systému |
-| `SvecStudio-White` | v1.1 | pevně bílé `#ffffff` |
-| `SvecStudio-Black` | v1.2 | pevně černé `#000000` |
-
-Každá varianta obsahuje ~8 600 ikon napříč kontexty `apps`, `places`, `actions`, `mimetypes`, `devices`, `status`, `emblems`, `emotes`, `categories`, `preferences`, `applets`, `intl`.
-
-Accent varianta používá stejný mechanismus jako Breeze (`<style id="current-color-scheme">` + `class="ColorScheme-Accent"` + `FollowsColorScheme=true`), mimo KDE se renderuje fallback `#3daee9`.
-
-## Screenshots — všech 542 zdrojových ikon
+Outline icons for KDE Plasma in the style of [Svec Studio](https://github.com/pauliquib/svec-studio). The pack covers
+**every icon name in Breeze** (over 7,100), so the whole system changes, including the system tray, applets and
+settings pages. No colourful Breeze icon is left behind.
 
 | Accent | White | Black |
-|--------|-------|-------|
+|---|---|---|
 | ![Accent](screenshots/screenshots-accent.png) | ![White](screenshots/screenshots-white-on-dark.png) | ![Black](screenshots/screenshots-black-on-light.png) |
 
-## Instalace
+| Theme | Colour |
+|---|---|
+| `SvecStudio-Accent` | follows the **accent colour** of the system (outside KDE a fixed `#3daee9`) |
+| `SvecStudio-White` | always white |
+| `SvecStudio-Black` | always black |
+
+## Installation
 
 ```bash
-# z předvygenerovaných themat (themes/)
+mkdir -p ~/.local/share/icons
 cp -r themes/SvecStudio-* ~/.local/share/icons/
-
-# nebo rovnou build + instalace
-python3 build.py --install
 ```
 
-Aktivace: **System Settings → Colors & Themes → Icons → „Outline Icons (Accent / White / Black)"**, případně:
+Turn it on in **System Settings → Colors & Themes → Icons → Outline Icons (Accent / White / Black)**, or:
 
 ```bash
 kwriteconfig6 --file kdeglobals --group Icons --key Theme SvecStudio-Accent
 systemctl --user restart plasma-plasmashell.service
 ```
 
-## Rebuild po úpravě ikon
+An application whose `.desktop` file has `Icon=/absolute/path.png` ignores the theme. Copy the file to
+`~/.local/share/applications/` and replace the path with an icon name.
 
-```bash
-# přidej/uprav SVG v src/ (název souboru = název ikony svec-<name>)
-# pro standardní freedesktop jméno přidej řádek do FDO_MAP v build.py
-python3 build.py --install
-```
+## Changing the icons
 
-Poznámky:
+1. Add or edit an SVG in `src/`; the file name is the icon name (`svec-<name>.svg`). The icons use
+   `viewBox="0 0 24 24"`, `stroke="currentColor"` and `stroke-width="1.75"`.
+2. For a standard freedesktop name, add a line to `FDO_MAP` in `build.py`.
+3. Run `python3 build.py --install`. It generates `themes/` (about 8,600 icons per variant) and installs them.
 
-- Aplikace s `Icon=/absolutní/cesta.png` v `.desktop` souboru téma obchází — přepiš na jméno ikony (user překryv v `~/.local/share/applications/`).
-- Syntetické ikony (baterie, UPS, `osd-*`…) generuje `build.py` přímo.
-- Breeze completion: `build.py` při buildu čte `/usr/share/icons/breeze` — jména, která Breeze má a pack ne, doplní nejbližším svec glyphem (pravidla `RULES` + `CTX_FALLBACK` v `build.py`). Bez nainstalovaného Breeze se krok přeskočí.
-- `svec-studio` / `cz.svec.Studio` / `start-here*` je neutrální outline „S" mark (`src/svec-studio.svg`) — přebarvuje se s variantou jako ostatní ikony.
+How `build.py` fills the gaps:
 
-## Struktura
+- It reads the installed Breeze from `/usr/share/icons/breeze`. A name missing in the pack gets the closest glyph
+  (`RULES` and `CTX_FALLBACK`). Without Breeze this step is skipped.
+- Batteries, UPS, `osd-*` and similar icons are drawn by the script itself.
+- `svec-studio`, `cz.svec.Studio` and `start-here*` use a neutral outline "S" (`src/svec-studio.svg`).
+- The Accent variant is recoloured the same way as Breeze: `ColorScheme-Accent` and `FollowsColorScheme=true`.
 
-```
-src/       zdrojové SVG ikony (svec-*.svg; ručně kreslené: svec-zed, svec-claude, svec-docker,
-           svec-ventoy, svec-stm32cubeide, svec-studio = neutrální "S" mark…)
-build.py   generátor → themes/ (+ --install do ~/.local/share/icons)
-themes/    předvygenerované SvecStudio-{Accent,White,Black} icon themy
-```
+## Credits and license
 
-## Credits
+Some glyphs are based on [Tabler Icons](https://tabler.io/icons) (MIT) and the icons of Svec Studio.
 
-Glyphy částečně vychází z [Tabler Icons](https://tabler.io/icons) (MIT) a ikon Svec Studia.
-
-## License
-
-MIT — viz [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
