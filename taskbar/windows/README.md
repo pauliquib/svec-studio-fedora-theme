@@ -13,12 +13,6 @@ through ctypes. It runs next to the Windows taskbar and does not modify it.
 - The bar is hidden. Rest the pointer at the bottom screen edge, where the icons are, and it slides in
   over the windows; it hides when the pointer leaves. It stays away from full-screen windows.
 - Left click activates a window; clicking the active window minimizes it.
-- Settings: `config.json`, applied within 2 seconds after saving. Names and values follow
-  `main.xml` of the Plasma widget; all supported options are in `DEFAULTS` in `app/main.py`.
-  New ones: `thickness` (bar height in pixels, icons scale with it), `autoHide`, and `reserveScreenSpace` (maximized windows end
-  above the bar; only with `autoHide` off).
-- Readability defaults to a backdrop behind the label (`legibilityMode` 2). The contrast outline (1) of
-  the widget suits its outline icons, around full-colour Windows icons it looks like a dirty halo.
 - Problems are written to `taskbar.log`.
 
 ## Install
@@ -29,6 +23,62 @@ Tested on Windows 11 with Python 3.14. In this folder run:
 python -X utf8 -I -m venv .venv
 .venv\Scripts\python.exe -X utf8 -I -m pip install PySide6-Essentials==6.12.1
 ```
+
+To update, run `git pull`, quit the bar and start it again.
+
+## Settings
+
+Right click on the bar → **Upravit nastavení** opens `config.json` in Notepad. Changes apply within
+2 seconds after saving, no restart is needed. An option that is not in the file has its default value;
+a typo or a wrong type is ignored and written to `taskbar.log`.
+
+For example, a larger bar that is always visible and keeps maximized windows above itself:
+
+```json
+{
+  "thickness": 64,
+  "autoHide": false,
+  "reserveScreenSpace": true
+}
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| **Size and position** | | |
+| `thickness` | `48` | height of the bar in pixels, at least 24; icons scale with it |
+| `iconSize` | `0` | icon size in pixels, at most the bar height; `0` = about 66 % of the height |
+| `iconSpacing` | `1` | gaps between icons: `0` small, `1` medium, `2` large |
+| `alignment` | `1` | position on the screen edge: `0` left, `1` center, `2` right |
+| `reverseMode` | `false` | reverse the order of icons |
+| **Behaviour** | | |
+| `autoHide` | `true` | hide the bar until the pointer rests at the bottom edge |
+| `reserveScreenSpace` | `true` | maximized windows end above the bar; only with `autoHide` off |
+| `onlyCurrentScreen` | `true` | each bar shows the windows of its own monitor; `false` = all windows on every bar |
+| `minimizeActive` | `true` | clicking the active window minimizes it |
+| **Label** | | |
+| `showLabels` | `true` | expand the hovered icon into a label |
+| `labelSource` | `0` | `0` window title, `1` application name |
+| `maxLabelWidth` | `240` | longest label in pixels |
+| `labelFontSize` | `0` | font size in points; `0` = system size |
+| `labelFontWeight` | `2` | from `0` regular to `5` black |
+| `accentLabels` | `false` | label in the Windows accent colour |
+| `showHoverPill` | `true` | light tint under the hovered icon |
+| **Readability** | | |
+| `legibilityMode` | `2` | `0` off, `1` contrast outline, `2` backdrop behind the label, `3` both |
+| `backdropOpacity` | `90` | strength of the backdrop in % |
+| `outlineWidth`, `outlineSoftness`, `outlineOpacity` | `1.4`, `1.9`, `82` | shape and strength (%) of the outline |
+| `outlineColorMode` | `0` | `0` automatic, `1` dark, `2` light, `3` `outlineCustomColor` |
+| **Indicator of open windows** | | |
+| `showIndicators` | `true` | line under the active window, dot under the others |
+| `indicatorColorMode` | `0` | `0` accent colour for the active window, `1` text colour, `3` `indicatorCustomColor` |
+| `indicatorOutline` | `true` | include the indicator in the contrast outline |
+| **Motion** | | |
+| `hoverAnimationSpeed` | `100` | speed of the expansion in % |
+| `equalHoverZones` | `true` | every icon has an equally wide hover zone, so a long label does not cover its neighbours |
+| `hoverTransition`, `hoverTransitionWidth` | `true`, `40` | gradual handover between neighbouring icons and its width in % |
+
+The contrast outline suits the outline icons of the Plasma widget. Around full-colour Windows icons it
+looks like a dirty halo, so the backdrop is the default here.
 
 ## Files
 

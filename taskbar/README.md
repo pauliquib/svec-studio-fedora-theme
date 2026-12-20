@@ -13,6 +13,10 @@ Neighbouring icons slide aside so they are never covered.
 The motion is a port of the app rail in the header of [svec-elektro.cz](https://svec-elektro.cz),
 moved from HTML/CSS/JS to QML.
 
+**On Windows 11?** There is a [Windows version](windows) with the same expanding icons: a separate,
+auto-hiding bar on every monitor that shows the windows of that monitor. It does not have all the
+features listed below; see its [README](windows/README.md) for the installation and settings.
+
 | Hover label on the wallpaper | Contrast outline on a light page | Accent colour labels |
 |---|---|---|
 | ![Hover label](docs/screenshots/hover-label.png) | ![Light background](docs/screenshots/light-background.png) | ![Accent colour](docs/screenshots/accent-color.png) |

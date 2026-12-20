@@ -1,7 +1,7 @@
 # Svec Studio Fedora theme
 
 A set of tools for the look of Fedora with KDE Plasma 6. Each part is independent and can be
-installed on its own.
+installed on its own. The taskbar also has a [version for Windows 11](taskbar/windows).
 
 | Folder | What it is | Install |
 |---|---|---|
