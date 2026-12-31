@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.kcmutils as KCM
 
-Item {
+KCM.SimpleKCM {
     id: root
 
     property alias cfg_aliasesEnabled: enabledCheck.checked
@@ -12,7 +13,10 @@ Item {
     // Lower-cased names that occur more than once
     property var duplicates: []
 
-    implicitHeight: layout.implicitHeight
+    // True while this page writes cfg_aliases itself, so that only external
+    // changes reload the working copy (reloading recreates the rows and would
+    // take the focus away from the field being edited).
+    property bool saving: false
 
     readonly property var modes: [
         { value: "terminal", text: i18n("V terminálu") },
@@ -45,9 +49,13 @@ Item {
             const a = aliasModel.get(i)
             out.push(JSON.stringify({ name: a.name.trim(), command: a.command, mode: a.mode, workdir: a.workdir.trim() }))
         }
+        saving = true
         root.cfg_aliases = out
+        saving = false
         updateDuplicates()
     }
+
+    onCfg_aliasesChanged: if (!saving) load()
 
     function updateDuplicates() {
         const seen = {}
@@ -76,8 +84,6 @@ Item {
 
     ColumnLayout {
         id: layout
-        anchors.left: parent.left
-        anchors.right: parent.right
         spacing: Kirigami.Units.smallSpacing
 
         QQC2.CheckBox {

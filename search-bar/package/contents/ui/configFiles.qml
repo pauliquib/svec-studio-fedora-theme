@@ -1,11 +1,13 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls as QQC2
-import QtQuick.Dialogs
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.kcmutils as KCM
 import org.kde.plasma.plasma5support as P5Support
 
-Item {
+KCM.SimpleKCM {
     id: root
 
     property alias cfg_filesEnabled: enabledCheck.checked
@@ -28,11 +30,68 @@ Item {
         { value: "baloo", text: i18n("Baloo (baloosearch6)"), bin: "baloosearch6" }
     ]
 
+    // Value saved when the page was opened; kept in the list even when it is not a
+    // known tool, so the combo box shows what is really configured.
+    property string savedTool: ""
+
+    readonly property var toolOptions: {
+        const opts = tools.map(t => ({
+            value: t.value,
+            text: (t.bin && detected && installed.indexOf(t.bin) < 0) ? i18n("%1 (nenainstalováno)", t.text) : t.text
+        }))
+        if (savedTool && !opts.some(o => o.value === savedTool)) {
+            opts.push({ value: savedTool, text: i18n("%1 (neznámý nástroj)", savedTool) })
+        }
+        return opts
+    }
+
+    function syncToolCombo() {
+        const i = toolCombo.indexOfValue(cfg_filesTool)
+        toolCombo.currentIndex = i >= 0 ? i : 0
+    }
+    onCfg_filesToolChanged: syncToolCombo()
+
+    Component.onCompleted: {
+        savedTool = cfg_filesTool
+        syncToolCombo()
+    }
+
+    // file:// URL from a dialog -> local path (percent-decoded, so non-ASCII names survive)
+    function urlToPath(url) {
+        const m = /^file:\/\/(?:localhost)?(\/.*)$/.exec(String(url))
+        if (!m) {
+            return ""
+        }
+        let path = m[1]
+        try {
+            path = decodeURIComponent(path)
+        } catch (err) {
+            // keep the raw path when it is not valid percent-encoding
+        }
+        return path.length > 1 ? path.replace(/\/+$/, "") : path
+    }
+
+    // Local path (absolute or ~/...) -> file:// URL for the dialog's start folder
+    function pathToUrl(path) {
+        const home = String(StandardPaths.writableLocation(StandardPaths.HomeLocation))
+        path = String(path || "").trim()
+        if (path === "" || path === "~") {
+            return home
+        }
+        if (path.startsWith("~/")) {
+            return home + "/" + path.slice(2).split("/").map(encodeURIComponent).join("/")
+        }
+        if (path.startsWith("/")) {
+            return "file://" + path.split("/").map(encodeURIComponent).join("/")
+        }
+        return home
+    }
+
     P5Support.DataSource {
         id: detector
         engine: "executable"
         onNewData: (sourceName, data) => {
-            const found = data.stdout.trim().split("\n")
+            const found = String(data.stdout || "").trim().split("\n")
             if (found.indexOf("fdfind") >= 0) found.push("fd")
             root.installed = found
             root.detected = true
@@ -42,15 +101,18 @@ Item {
             "for t in fd fdfind find locate baloosearch6; do command -v \"$t\" >/dev/null && echo \"$t\"; done")
     }
 
-    FolderDialog {
+    Dialogs.FolderDialog {
         id: folderDialog
         title: i18n("Vyberte složku pro hledání")
-        onAccepted: directoryField.text = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
+        onAccepted: {
+            const path = root.urlToPath(selectedFolder)
+            if (path) {
+                directoryField.text = path
+            }
+        }
     }
 
     Kirigami.FormLayout {
-        anchors.left: parent.left
-        anchors.right: parent.right
 
         QQC2.CheckBox {
             id: enabledCheck
@@ -79,7 +141,10 @@ Item {
             QQC2.Button {
                 icon.name: "document-open-folder"
                 text: i18n("Vybrat…")
-                onClicked: folderDialog.open()
+                onClicked: {
+                    folderDialog.currentFolder = root.pathToUrl(directoryField.text)
+                    folderDialog.open()
+                }
             }
         }
 
@@ -89,14 +154,8 @@ Item {
             enabled: enabledCheck.checked
             textRole: "text"
             valueRole: "value"
-            model: root.tools.map(t => ({
-                value: t.value,
-                text: (t.bin && root.detected && root.installed.indexOf(t.bin) < 0)
-                    ? i18n("%1 (nenainstalováno)", t.text)
-                    : t.text
-            }))
-            onModelChanged: currentIndex = Math.max(0, indexOfValue(root.cfg_filesTool))
-            Component.onCompleted: currentIndex = Math.max(0, indexOfValue(root.cfg_filesTool))
+            model: root.toolOptions
+            onModelChanged: root.syncToolCombo()
             onActivated: root.cfg_filesTool = currentValue
         }
 

@@ -2,14 +2,18 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.kcmutils as KCM
 
-Item {
+KCM.SimpleKCM {
     id: root
 
     property alias cfg_runnerFilterEnabled: enabledCheck.checked
     property var cfg_runnerFilter: []
 
-    implicitHeight: layout.implicitHeight
+    // Plain JS array of ids; the saved StringList may arrive as a list type
+    function ids() {
+        return Array.prototype.slice.call(cfg_runnerFilter || []).map(String)
+    }
 
     InstalledRunners {
         id: installedRunners
@@ -24,7 +28,7 @@ Item {
 
     // Always assign a new array so the configuration dialog notices the change
     function move(index, delta) {
-        const list = cfg_runnerFilter.slice()
+        const list = ids()
         const target = index + delta
         if (target < 0 || target >= list.length) return
         const item = list.splice(index, 1)[0]
@@ -33,20 +37,19 @@ Item {
     }
 
     function remove(index) {
-        const list = cfg_runnerFilter.slice()
+        const list = ids()
         list.splice(index, 1)
         cfg_runnerFilter = list
     }
 
     function add(id) {
-        if (!id || cfg_runnerFilter.indexOf(id) >= 0) return
-        cfg_runnerFilter = cfg_runnerFilter.concat([id])
+        const list = ids()
+        if (!id || list.indexOf(id) >= 0) return
+        cfg_runnerFilter = list.concat([id])
     }
 
     ColumnLayout {
         id: layout
-        anchors.left: parent.left
-        anchors.right: parent.right
         spacing: Kirigami.Units.largeSpacing
 
         QQC2.CheckBox {
@@ -63,7 +66,7 @@ Item {
         }
 
         Repeater {
-            model: root.cfg_runnerFilter
+            model: root.ids()
 
             RowLayout {
                 required property string modelData
@@ -90,7 +93,7 @@ Item {
                 }
                 QQC2.ToolButton {
                     icon.name: "arrow-down"
-                    enabled: index < root.cfg_runnerFilter.length - 1
+                    enabled: index < (root.cfg_runnerFilter || []).length - 1
                     onClicked: root.move(index, 1)
                     QQC2.ToolTip.text: i18n("Posunout dolů")
                     QQC2.ToolTip.visible: hovered
@@ -113,14 +116,20 @@ Item {
                 Layout.fillWidth: true
                 textRole: "text"
                 valueRole: "value"
-                model: installedRunners.runners
-                    .filter(r => root.cfg_runnerFilter.indexOf(r.id) < 0)
-                    .map(r => ({ value: r.id, text: r.name + "  (" + r.id + ")" }))
+                model: {
+                    const used = root.ids()
+                    return installedRunners.runners
+                        .filter(r => used.indexOf(r.id) < 0)
+                        .map(r => ({ value: r.id, text: r.name + "  (" + r.id + ")" }))
+                }
+                displayText: count > 0 ? currentText
+                    : !installedRunners.loaded ? i18n("Načítám seznam runnerů…")
+                    : i18n("Žádné další runnery")
             }
             QQC2.Button {
                 icon.name: "list-add"
                 text: i18n("Přidat")
-                enabled: addCombo.count > 0
+                enabled: addCombo.count > 0 && addCombo.currentIndex >= 0
                 onClicked: root.add(addCombo.currentValue)
             }
         }

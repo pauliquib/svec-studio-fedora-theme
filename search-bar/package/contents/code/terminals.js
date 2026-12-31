@@ -48,7 +48,8 @@ function cdPrefix(workdir) {
     return 'cd ' + shellQuote(workdir) + ' 2>/dev/null || cd "$HOME"'
 }
 
-// Builds a /bin/sh command line that opens the terminal detached from plasmashell.
+// Builds a /bin/sh command line that opens the terminal. The caller runs it detached
+// from plasmashell (core.launch / Util.detachedCommand).
 // The command runs in the user's login shell; with keepOpen the shell stays
 // interactive afterwards so the output remains visible. sudo prefixes the command.
 function buildCommand(value, custom, command, options) {
@@ -64,7 +65,7 @@ function buildCommand(value, custom, command, options) {
         return ""
     }
 
-    var prefix = cdPrefix(options.workdir) + ' && exec setsid -f '
+    var prefix = cdPrefix(options.workdir) + ' && exec '
     if (command.length === 0) {
         return prefix + (options.sudo ? exec + ' sudo -i' : bin)
     }

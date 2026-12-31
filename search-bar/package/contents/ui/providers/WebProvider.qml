@@ -11,10 +11,39 @@ Item {
     property bool busy: false
     property string emptyText: query.length === 0 ? i18n("Napište hledaný výraz…") : ""
 
-    readonly property var engines: (core ? core.cfg.webEngines : []).map(line => {
-        const sep = String(line).indexOf("|")
-        return sep > 0 ? { name: line.slice(0, sep).trim(), url: line.slice(sep + 1).trim() } : null
+    // One engine per line: "name|URL with %s (or a URL the query is appended to)"
+    readonly property var engines: ((core && core.cfg.webEngines) || []).map(line => {
+        const text = String(line)
+        const sep = text.indexOf("|")
+        return sep > 0 ? { name: text.slice(0, sep).trim(), url: text.slice(sep + 1).trim() } : null
     }).filter(e => e && e.name && e.url)
+
+    readonly property bool browserMode: !!core && core.mode.browser === true
+
+    // The engine used for the current text; also gives the icon shown in the field
+    readonly property var currentEngine: {
+        const text = core && core.mode.kind === "web" ? core.modeQuery : ""
+        const picked = /^\S+\s+\S/.test(text) ? pickEngine(text.split(/\s/)[0]) : null
+        return picked || defaultEngine
+    }
+    readonly property var defaultEngine: (browserMode
+        ? engines.find(e => e.name.toLowerCase() === String(core.cfg.browserEngine).toLowerCase()) : null)
+        || engines[0] || null
+    readonly property string currentIcon: iconFor(currentEngine)
+    readonly property string currentEngineName: currentEngine ? currentEngine.name : i18n("Web")
+
+    readonly property var bundledIcons: ["google", "duckduckgo", "wikipedie", "github"]
+    function iconFor(engine) {
+        const name = engine ? engine.name.toLowerCase() : ""
+        return bundledIcons.indexOf(name) >= 0
+            ? Qt.resolvedUrl("../../icons/" + name + ".svg").toString() : "internet-web-browser"
+    }
+
+    // As an address bar only one-letter shortcuts pick an engine ("w praha"),
+    // so that "google maps" or "github actions" are searched as typed.
+    function pickEngine(word) {
+        return browserMode && word.length > 1 ? null : engineFor(word)
+    }
 
     // Returns the engine selected by the first word (full name or its first letter, e.g. "g"), or null.
     function engineFor(word) {
@@ -26,6 +55,7 @@ Item {
 
     function looksLikeUrl(q) {
         return /^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(q)
+            || /^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?([\/?#]\S*)?$/i.test(q)
             || /^(localhost|[\w-]+(\.[\w-]+)*\.[a-z]{2,})(:\d+)?([\/?#]\S*)?$/i.test(q)
     }
 
@@ -36,7 +66,7 @@ Item {
         return {
             text: i18n("Hledat „%1“ na %2", q, engine.name),
             subtext: url,
-            icon: "internet-web-browser",
+            icon: iconFor(engine),
             category: i18n("Web"),
             highlight: q,
             actions: core.cfg.actionsEnabled ? [{ icon: "edit-copy", text: i18n("Kopírovat odkaz") }] : [],
@@ -52,7 +82,8 @@ Item {
         }
         const result = []
         if (looksLikeUrl(q)) {
-            const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(q) ? q : "https://" + q
+            const local = /^(localhost|\d{1,3}(\.\d{1,3}){3})([:\/?#]|$)/i.test(q)
+            const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(q) ? q : (local ? "http://" : "https://") + q
             result.push({
                 text: i18n("Otevřít %1", q),
                 subtext: url,
@@ -64,10 +95,12 @@ Item {
             })
         }
         const space = q.indexOf(" ")
-        const engine = space > 0 ? engineFor(q.slice(0, space)) : null
+        const engine = space > 0 ? pickEngine(q.slice(0, space)) : null
         const rest = space > 0 ? q.slice(space + 1).trim() : ""
         if (engine && rest.length > 0) {
             result.push(searchItem(engine, rest))
+        } else if (browserMode && defaultEngine) {
+            result.push(searchItem(defaultEngine, q))
         } else {
             engines.forEach(e => result.push(searchItem(e, q)))
         }
@@ -77,6 +110,8 @@ Item {
     onQueryChanged: update()
     onActiveChanged: update()
     onEnginesChanged: update()
+    onBrowserModeChanged: update()
+    onDefaultEngineChanged: update()
 
     function activate(index, modifiers) {
         const item = items[index]

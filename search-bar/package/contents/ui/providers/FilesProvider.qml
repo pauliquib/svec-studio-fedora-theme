@@ -5,6 +5,10 @@ import "../../code/util.js" as Util
 // Fuzzy file search (prefix cfg.filesPrefix, "/" by default).
 // The shell tool (fd, find, locate or baloosearch6) produces candidates matching
 // the query characters in order; they are then ranked with Util.fuzzyScore.
+//
+// Searches are single-flight: at most one search process runs at a time. Queries
+// typed meanwhile only change `query`; the latest one is searched once the running
+// process has finished, and results of a query that is no longer current are dropped.
 Item {
     id: provider
 
@@ -22,8 +26,8 @@ Item {
     property bool detected: false
     property bool detecting: false
 
-    // Incremented on every new search; outputs of older searches are dropped
-    property int seq: 0
+    // True while a search process runs (the process itself is bounded by `timeout`)
+    property bool running: false
 
     readonly property var cfg: core ? core.cfg : null
     readonly property int candidateLimit: 300
@@ -35,24 +39,28 @@ Item {
     Timer {
         id: debounce
         interval: 150
-        onTriggered: provider.search()
+        onTriggered: provider.pump()
     }
 
     function restart() {
-        ++seq
         debounce.stop()
         if (!active) {
+            // A search still running finishes silently (see pump)
             busy = false
             items = []
+            emptyText = ""
             return
         }
+        emptyText = ""
         if (query.length === 0) {
             busy = false
             items = []
             emptyText = i18n("Napište název souboru…")
             return
         }
-        emptyText = ""
+        // The previous results stay visible until the new ones arrive, so the
+        // window does not flicker between key presses.
+        busy = true
         debounce.start()
     }
 
@@ -93,6 +101,60 @@ Item {
         return path
     }
 
+    // --- single-flight search ---
+
+    // Starts a search for the current query unless one is running already. When the
+    // running search ends, its callback calls restart() if the query has changed.
+    function pump() {
+        if (!active || !core) {
+            return
+        }
+        const q = query.replace(/\s+/g, "")
+        if (q.length === 0) {
+            busy = false
+            items = []
+            return
+        }
+        busy = true
+        if (running) {
+            return
+        }
+        if (!detected) {
+            if (!detecting) {
+                detect(pump)
+            }
+            return
+        }
+        running = true
+        emptyText = ""
+        const startedWith = query
+        const dirAbs = absolutePath(searchDir())
+        core.exec(searchCommand(q), (stdout) => {
+            running = false
+            if (!active) {
+                return // closed meanwhile: busy and items were reset by restart()
+            }
+            if (startedWith !== query) {
+                debounce.restart() // outdated: search again with the current query
+                return
+            }
+            items = rank(String(stdout).split("\n"), q, dirAbs)
+            busy = false
+            emptyText = items.length === 0 ? i18n("Žádné soubory nenalezeny") : ""
+        })
+    }
+
+    // The search runs at low CPU and I/O priority so that it cannot make the desktop stutter
+    function searchCommand(q) {
+        let tool = String(cfg.filesTool || "auto")
+        if (tool === "auto" || (tool === "fd" && fdBin === "")) {
+            tool = fdBin !== "" ? "fd" : "find"
+        }
+        const search = buildCommand(tool, Util.expandHome(searchDir()), q, cfg.filesShowHidden)
+        return 'IO=; command -v ionice >/dev/null 2>&1 && IO="ionice -c 3"; nice -n 10 $IO /bin/sh -c '
+            + Util.shellQuote(search)
+    }
+
     // --- shell command builders ---
     // Every tool except baloo runs two passes: names containing the query as a
     // substring first, then the fuzzy pattern (a.*b.*c), so that the best
@@ -106,7 +168,8 @@ Item {
         return "*" + q.split("").map(c => c.replace(/[\\*?\[\]]/g, "\\$&")).join(fuzzy ? "*" : "") + "*"
     }
 
-    // awk filter keeping paths below $D and dropping skipped and (optionally) hidden ones
+    // awk filter keeping paths below $D and dropping skipped and (optionally) hidden ones.
+    // Hidden means any path component starting with "." (the same rule as find's pruning).
     function awkFilter(dirWord, showHidden) {
         const skip = "(^|/)(" + skipDirs.map(d => d.replace(/\./g, "\\.")).join("|") + ")(/|$)"
         const hidden = showHidden ? "" : " && rel !~ /(^|\\/)\\./"
@@ -115,7 +178,7 @@ Item {
             + "if (rel !~ /" + skip.replace(/\//g, "\\/") + "/" + hidden + ") print }'"
     }
 
-    // Appends "/" to directories
+    // Appends "/" to directories (fd and locate do not mark them)
     readonly property string markDirs: 'while IFS= read -r p; do p="${p%/}"; [ -d "$p" ] && p="$p/"; printf "%s\\n" "$p"; done'
 
     function buildCommand(tool, dirWord, q, showHidden) {
@@ -123,10 +186,10 @@ Item {
         const head = "head -n " + candidateLimit
         let pass
         if (tool === "fd") {
-            const args = [fdBin, "-i", "--color", "never", "--absolute-path"]
+            const args = [fdBin, "-i", "--color", "never", "--absolute-path", "--no-ignore"]
             if (showHidden) args.push("--hidden")
             if (fullPath) args.push("--full-path")
-            skipDirs.forEach(d => args.push("--exclude", d))
+            skipDirs.forEach(d => args.push("--exclude", Util.shellQuote(d)))
             pass = fuzzy => "timeout 3 " + args.join(" ") + " -- " + Util.shellQuote(regexPattern(q, fuzzy))
                 + " " + dirWord + " 2>/dev/null"
         } else if (tool === "find") {
@@ -139,50 +202,15 @@ Item {
             pass = fuzzy => "timeout 3 locate -i " + (fullPath ? "" : "-b ") + "--regex "
                 + Util.shellQuote(regexPattern(q, fuzzy)) + " 2>/dev/null | " + awkFilter(dirWord, showHidden)
         } else {
-            // baloo: word query on the file name (last path segment)
+            // baloo: word query on the file name (last path segment), no fuzzy pass
             const words = q.split("/").filter(s => s.length > 0)
             return "timeout 3 baloosearch6 -d " + dirWord + " -l " + candidateLimit + " -- "
                 + Util.shellQuote(words.length > 0 ? words[words.length - 1] : q)
                 + " 2>/dev/null | " + awkFilter(dirWord, showHidden) + " | " + head + " | " + markDirs
         }
-        const both = "{ " + pass(false) + " | head -n " + (candidateLimit / 2) + "; "
+        const both = "{ " + pass(false) + " | head -n " + Math.floor(candidateLimit / 2) + "; "
             + (q.length > 1 ? pass(true) + " | " + head + "; " : "") + "}"
         return tool === "find" ? both : both + " | " + markDirs
-    }
-
-    function search() {
-        if (!active || query.length === 0 || !core) {
-            return
-        }
-        if (!detected) {
-            if (!detecting) {
-                busy = true
-                detect(search)
-            }
-            return
-        }
-        let tool = String(cfg.filesTool || "auto")
-        if (tool === "auto" || (tool === "fd" && fdBin === "")) {
-            tool = fdBin !== "" ? "fd" : "find"
-        }
-        const q = query.replace(/\s+/g, "")
-        if (q.length === 0) {
-            busy = false
-            return
-        }
-        const dir = searchDir()
-        const dirAbs = absolutePath(dir)
-        const cmd = buildCommand(tool, Util.expandHome(dir), q, cfg.filesShowHidden)
-        const mySeq = ++seq
-        busy = true
-        core.exec(cmd, (stdout) => {
-            if (mySeq !== seq) {
-                return
-            }
-            busy = false
-            items = rank(String(stdout).split("\n"), q, dirAbs)
-            emptyText = items.length === 0 ? i18n("Žádné soubory nenalezeny") : ""
-        })
     }
 
     function rank(lines, q, dirAbs) {
@@ -276,9 +304,9 @@ Item {
         if (cmd === "") {
             core.openUrl(path)
         } else if (cmd.indexOf("%f") >= 0) {
-            core.exec(cmd.split("%f").join(Util.shellQuote(path)))
+            core.launch(cmd.split("%f").join(Util.shellQuote(path)))
         } else {
-            core.exec(cmd + " " + Util.shellQuote(path))
+            core.launch(cmd + " " + Util.shellQuote(path))
         }
         core.addHistory({
             kind: "file",

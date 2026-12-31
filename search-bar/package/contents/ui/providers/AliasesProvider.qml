@@ -122,8 +122,9 @@ Item {
             core.runInTerminal(cmd, { workdir: a.workdir, background: true })
             break
         case "silent":
-            // detached, output discarded
-            core.exec("(cd " + Util.expandHome(a.workdir) + " && " + cmd + ") >/dev/null 2>&1 &")
+            // detached from plasmashell, output discarded; the parentheses keep the
+            // command inside the workdir when it contains several statements
+            core.launch("cd " + Util.expandHome(a.workdir) + " && (" + cmd + ")")
             break
         case "open":
             core.openUrl(cmd)

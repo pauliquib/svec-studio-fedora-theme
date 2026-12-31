@@ -20,16 +20,30 @@ Item {
 
     // ---- suggestions ----
 
-    // Executable names available in $PATH, loaded once on first use
+    // Executable names available in $PATH; loaded on first use, reloaded after a
+    // while, retried sooner when the load failed. At most one load runs at a time.
     property var commandNames: []
-    property bool commandsRequested: false
-    // File completions for `pathWord`, filled asynchronously
+    property bool commandsLoading: false
+    property double commandsRetryAt: 0
+    // File completions for `pathWord`, filled asynchronously; at most one lookup runs
     property string pathWord: ""
     property var pathMatches: []
+    property bool pathRunning: false
+    property bool pathPending: false
 
     // Splits the command into the part before the word being typed and that word
+    // (a space escaped with a backslash, e.g. "sub\\ dir", belongs to the word)
     function currentWord(cmd) {
-        const sep = Math.max(cmd.lastIndexOf(" "), cmd.lastIndexOf("\t"))
+        let sep = -1
+        for (let i = cmd.length - 1; i >= 0; --i) {
+            if (cmd[i] !== " " && cmd[i] !== "\t") continue
+            let backslashes = 0
+            for (let j = i - 1; j >= 0 && cmd[j] === "\\"; --j) ++backslashes
+            if (backslashes % 2 === 0) {
+                sep = i
+                break
+            }
+        }
         return { head: cmd.slice(0, sep + 1), word: cmd.slice(sep + 1), first: sep < 0 }
     }
 
@@ -43,32 +57,66 @@ Item {
     function requestSuggestions() {
         const cfg = core.cfg
         const w = currentWord(query)
-        if (cfg.terminalSuggestCommands && w.first && w.word.length > 0 && !commandsRequested) {
-            commandsRequested = true
-            core.exec("bash -lc 'compgen -c' 2>/dev/null | sort -u", stdout => {
-                commandNames = stdout.split("\n").filter(c => c.length > 0 && !/^[^a-zA-Z0-9_]/.test(c))
-            })
+        if (cfg.terminalSuggestCommands && w.first && w.word.length > 0
+                && !commandsLoading && Date.now() >= commandsRetryAt) {
+            loadCommands()
         }
         if (cfg.terminalSuggestPaths && !w.first && isPathWord(w.word)) {
             pathTimer.restart()
         }
     }
 
+    // `timeout` bounds the login shell (a slow profile must not keep the load running)
+    function loadCommands() {
+        commandsLoading = true
+        core.exec("timeout 10 bash -lc 'compgen -c' 2>/dev/null | sort -u", stdout => {
+            commandsLoading = false
+            const names = String(stdout).split("\n").filter(c => c.length > 0 && !/^[^a-zA-Z0-9_]/.test(c))
+            if (names.length > 0) {
+                commandNames = names
+                commandsRetryAt = Date.now() + 600000
+            } else {
+                // keep an older list, retry the failed load after 30 s
+                commandsRetryAt = Date.now() + (commandNames.length > 0 ? 600000 : 30000)
+            }
+        })
+    }
+
     Timer {
         id: pathTimer
         interval: 120
-        onTriggered: {
-            const word = provider.currentWord(provider.query).word
-            // compgen keeps "~" in its output; test directories with it expanded
-            provider.core.exec(Terminals.cdPrefix(provider.core.cfg.terminalWorkdir)
-                + " && bash -c 'compgen -f -- \"$1\" | head -n 60 | while IFS= read -r f; do "
-                + "t=\"${f/#\\~/$HOME}\"; [ -d \"$t\" ] && echo \"$f/\" || echo \"$f\"; done' _ "
-                + Util.shellQuote(word), stdout => {
-                    if (provider.currentWord(provider.query).word !== word) return
-                    provider.pathWord = word
-                    provider.pathMatches = stdout.split("\n").filter(f => f.length > 0)
-                })
+        onTriggered: provider.fetchPaths()
+    }
+
+    // One lookup at a time: a word typed meanwhile is looked up when it finishes.
+    function fetchPaths() {
+        if (!active || !core) return
+        if (pathRunning) {
+            pathPending = true
+            return
         }
+        const word = currentWord(query).word
+        if (!core.cfg.terminalSuggestPaths || currentWord(query).first || !isPathWord(word)) return
+        pathRunning = true
+        pathPending = false
+        // compgen keeps "~" in its output; test directories with it expanded
+        // The typed word may contain backslash escapes; names are returned shell-escaped
+        // (bash printf %q, a leading "~" kept), so that the completed command stays valid
+        core.exec(Terminals.cdPrefix(core.cfg.terminalWorkdir)
+            + " && timeout 5 bash -c 'compgen -f -- \"$1\" | head -n 60 | while IFS= read -r f; do "
+            + "t=\"${f/#\\~/$HOME}\"; if [ -d \"$t\" ]; then s=\"$f/\"; else s=\"$f\"; fi; "
+            + "case \"$s\" in \"~\"*) r=\"${s#\\~}\"; [ -n \"$r\" ] && printf -v r \"%q\" \"$r\"; s=\"~$r\";; "
+            + "*) printf -v s \"%q\" \"$s\";; esac; printf \"%s\\\\n\" \"$s\"; done' _ "
+            + Util.shellQuote(word.replace(/\\(.)/g, "$1")), stdout => {
+                pathRunning = false
+                if (currentWord(query).word === word) {
+                    pathWord = word
+                    pathMatches = String(stdout).split("\n").filter(f => f.length > 0)
+                }
+                if (pathPending) {
+                    pathTimer.restart()
+                }
+            })
     }
 
     function suggestions(cmd) {
@@ -215,9 +263,13 @@ Item {
 
     function activate(index, modifiers) {
         const item = items[index]
-        if (item) {
-            run(item.data.command, false, item.data.background)
+        if (!item) return
+        if (item.data.suggestion) {
+            // a suggestion completes the word; Enter on it does not run a partial path
+            core.setQuery(item.completion)
+            return
         }
+        run(item.data.command, false, item.data.background)
     }
 
     function runAction(index, actionIndex) {

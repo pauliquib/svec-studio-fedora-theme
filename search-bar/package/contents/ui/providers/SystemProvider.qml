@@ -13,8 +13,10 @@ Item {
     property bool busy: false
     property string emptyText: i18n("Žádná systémová akce neodpovídá")
 
-    // qdbus is called qdbus6 or qdbus-qt6 on some distributions
-    readonly property string qdbus: 'q=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus); "$q"'
+    // qdbus is called qdbus6 or qdbus-qt6 on some distributions. The call is bounded by
+    // `timeout` so that a hung service cannot leave a process behind; without any qdbus
+    // the `&&` makes the action a no-op.
+    readonly property string qdbus: 'q=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus) && timeout 10 "$q"'
 
     readonly property var actions: {
         const confirm = core && core.cfg.systemConfirm
@@ -51,17 +53,17 @@ Item {
                        + " org.freedesktop.DisplayManager.Seat.SwitchToGreeter",
               text: i18n("Přepnout uživatele"), subtext: i18n("Otevře přihlašovací obrazovku pro jiného uživatele"),
               keywords: "přepnout uživatele switch user" },
-            { id: "settings", icon: "preferences-system", command: "systemsettings",
+            { id: "settings", icon: "preferences-system", command: "systemsettings", launch: true,
               text: i18n("Nastavení systému"), subtext: i18n("Otevře Nastavení systému"),
               keywords: "nastavení systému system settings preferences" },
-            { id: "monitor", icon: "utilities-system-monitor", command: "plasma-systemmonitor",
+            { id: "monitor", icon: "utilities-system-monitor", command: "plasma-systemmonitor", launch: true,
               text: i18n("Sledování systému"), subtext: i18n("Procesy a využití prostředků"),
               keywords: "sledování systému procesy system monitor task manager top" },
-            { id: "restartplasma", icon: "view-refresh",
-              command: "systemctl --user restart plasma-plasmashell.service || (kquitapp6 plasmashell; kstart plasmashell)",
+            { id: "restartplasma", icon: "view-refresh", launch: true,
+              command: "systemctl --user --no-block restart plasma-plasmashell.service || (kquitapp6 plasmashell; kstart plasmashell)",
               text: i18n("Restartovat Plasmu"), subtext: i18n("Znovu spustí plasmashell (panel a plochu)"),
               keywords: "restartovat plasmu plasma plasmashell restart reload panel" },
-            { id: "emptytrash", icon: "trash-empty", command: "ktrash6 --empty",
+            { id: "emptytrash", icon: "trash-empty", command: "ktrash6 --empty", launch: true,
               text: i18n("Vysypat koš"), subtext: i18n("Trvale smaže soubory v koši"),
               keywords: "vysypat koš trash empty bin" }
         ]
@@ -94,12 +96,18 @@ Item {
     onActionsChanged: update()
 
     // Runs an action by id (also usable by the history to re-run an entry directly).
+    // Applications and long-running commands are launched detached (they must survive
+    // a restart of plasmashell); the D-Bus calls are short one-shot commands.
     function run(id) {
         const a = actions.find(a => a.id === id)
         if (!a) {
             return false
         }
-        core.exec(a.command)
+        if (a.launch) {
+            core.launch(a.command)
+        } else {
+            core.exec(a.command)
+        }
         core.addHistory({ kind: "system", key: a.id, text: a.text, icon: a.icon })
         core.reset()
         return true

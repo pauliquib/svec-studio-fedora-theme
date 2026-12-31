@@ -30,6 +30,28 @@
       <label>Akce u výsledků (tlačítka a Shift/Alt+Enter)</label>
       <default>true</default>
     </entry>
+    <entry name="fieldWidth" type="Int">
+      <label>Šířka vyhledávacího pole v panelu (v jednotkách mřížky)</label>
+      <default>30</default>
+      <min>12</min>
+      <max>60</max>
+    </entry>
+    <entry name="showShortcutHint" type="Bool">
+      <label>Zobrazovat v prázdném poli klávesovou zkratku</label>
+      <default>true</default>
+    </entry>
+    <entry name="ghostTextEnabled" type="Bool">
+      <label>Našeptávat dokončení z historie přímo v poli (šedý text)</label>
+      <default>true</default>
+    </entry>
+    <entry name="escClearsFirst" type="Bool">
+      <label>První Esc vymaže text, druhý zavře</label>
+      <default>false</default>
+    </entry>
+    <entry name="shortcutInitialized" type="Bool">
+      <label>Interní: výchozí globální zkratka už byla nastavena</label>
+      <default>false</default>
+    </entry>
   </group>
 
   <group name="Terminal">
@@ -150,6 +172,18 @@
     <entry name="webEngines" type="StringList">
       <label>Vyhledávače ve tvaru název|URL s %s (první je výchozí)</label>
       <default>DuckDuckGo|https://duckduckgo.com/?q=%s,Google|https://www.google.com/search?q=%s,Wikipedie|https://cs.wikipedia.org/w/index.php?search=%s,GitHub|https://github.com/search?q=%s</default>
+    </entry>
+    <entry name="browserModeEnabled" type="Bool">
+      <label>S aktivním prohlížečem se pole chová jako jeho adresní řádek</label>
+      <default>true</default>
+    </entry>
+    <entry name="browserAppIds" type="StringList">
+      <label>Id aplikací (soubor .desktop bez přípony) považovaných za prohlížeč</label>
+      <default>librewolf</default>
+    </entry>
+    <entry name="browserEngine" type="String">
+      <label>Vyhledávač použitý s aktivním prohlížečem (název z webEngines)</label>
+      <default>Google</default>
     </entry>
     <entry name="helpEnabled" type="Bool">
       <label>Povolit nápovědu k prefixům</label>

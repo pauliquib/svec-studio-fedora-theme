@@ -3,20 +3,23 @@
     "KPlugin": {
         "Authors": [
             {
-                "Email": "",
                 "Name": "psvec"
             }
         ],
+        "BugReportUrl": "https://github.com/pauliquib/svec-studio-fedora-theme/issues",
         "Category": "Utilities",
         "Description": "Search/command input field embedded directly into the panel, powered by KRunner",
         "Description[cs]": "Vyhledávací a příkazové pole vložené přímo do panelu (KRunner)",
         "EnabledByDefault": true,
+        "FormFactors": [
+            "desktop"
+        ],
         "Icon": "system-search",
         "Id": "org.psvec.searchbar",
         "License": "GPL-2.0-or-later",
         "Name": "Search Bar",
         "Name[cs]": "Vyhledávací pole",
-        "Version": "2.0.0",
+        "Version": "3.1.1",
         "Website": "https://github.com/pauliquib/svec-studio-fedora-theme"
     },
     "X-Plasma-API-Minimum-Version": "6.0"

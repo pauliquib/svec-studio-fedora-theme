@@ -1,13 +1,16 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Dialogs as Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.kcmutils as KCM
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.plasma.plasmoid
 
 import "../code/terminals.js" as Terminals
 
-Item {
+KCM.SimpleKCM {
     id: root
 
     property alias cfg_terminalEnabled: terminalEnabledCheck.checked
@@ -24,16 +27,96 @@ Item {
     property alias cfg_terminalSuggestMax: suggestMaxSpin.value
     property alias cfg_terminalHistoryEnabled: historyCheck.checked
     property alias cfg_terminalHistoryMax: historyMaxSpin.value
-    property var cfg_terminalHistory: []
+
+    // "terminalHistory" is deliberately not exposed as cfg_terminalHistory: the widget
+    // keeps adding commands while this dialog is open and Apply would write back the
+    // stale copy taken when the page was opened. Clearing is applied in saveConfig(),
+    // which the dialog calls before it copies the cfg_ properties.
+    property bool clearHistoryPending: false
+    readonly property bool unsavedChanges: clearHistoryPending
+
+    readonly property int storedHistoryCount: {
+        const config = typeof Plasmoid !== "undefined" && Plasmoid ? Plasmoid.configuration : null
+        return config && config.terminalHistory ? config.terminalHistory.length : 0
+    }
+
+    function saveConfig() {
+        if (clearHistoryPending && Plasmoid && Plasmoid.configuration) {
+            Plasmoid.configuration.terminalHistory = []
+        }
+        clearHistoryPending = false
+    }
 
     // Names of terminal executables found in $PATH
     property var installed: []
+    property bool detected: false
+
+    // Value saved when the page was opened; kept in the list even when it is not a
+    // known terminal, so the combo box shows what is really configured.
+    property string savedTerminalApp: ""
+
+    readonly property var terminalOptions: {
+        const opts = Terminals.list.map(t => ({
+            value: t.value,
+            text: t.value === "custom" ? i18n("Vlastní…")
+                : (t.bin && detected && installed.indexOf(t.bin) < 0) ? i18n("%1 (nenainstalováno)", t.text)
+                : t.text
+        }))
+        const v = savedTerminalApp
+        if (v && !opts.some(o => o.value === v)) {
+            opts.push({ value: v, text: i18n("%1 (neznámý, použije se %2)", v, Terminals.list[0].text) })
+        }
+        return opts
+    }
+
+    function syncTerminalCombo() {
+        const i = terminalCombo.indexOfValue(cfg_terminalApp)
+        terminalCombo.currentIndex = i >= 0 ? i : 0
+    }
+    onCfg_terminalAppChanged: syncTerminalCombo()
+
+    Component.onCompleted: {
+        savedTerminalApp = cfg_terminalApp
+        syncTerminalCombo()
+    }
+
+    // file:// URL from a dialog -> local path (percent-decoded, so non-ASCII names survive)
+    function urlToPath(url) {
+        const m = /^file:\/\/(?:localhost)?(\/.*)$/.exec(String(url))
+        if (!m) {
+            return ""
+        }
+        let path = m[1]
+        try {
+            path = decodeURIComponent(path)
+        } catch (err) {
+            // keep the raw path when it is not valid percent-encoding
+        }
+        return path.length > 1 ? path.replace(/\/+$/, "") : path
+    }
+
+    // Local path (absolute or ~/...) -> file:// URL for the dialog's start folder
+    function pathToUrl(path) {
+        const home = String(StandardPaths.writableLocation(StandardPaths.HomeLocation))
+        path = String(path || "").trim()
+        if (path === "" || path === "~") {
+            return home
+        }
+        if (path.startsWith("~/")) {
+            return home + "/" + path.slice(2).split("/").map(encodeURIComponent).join("/")
+        }
+        if (path.startsWith("/")) {
+            return "file://" + path.split("/").map(encodeURIComponent).join("/")
+        }
+        return home
+    }
 
     P5Support.DataSource {
         id: detector
         engine: "executable"
         onNewData: (sourceName, data) => {
-            root.installed = data.stdout.trim().split("\n")
+            root.installed = String(data.stdout || "").trim().split("\n")
+            root.detected = true
             disconnectSource(sourceName)
         }
         Component.onCompleted: {
@@ -45,12 +128,15 @@ Item {
     Dialogs.FolderDialog {
         id: folderDialog
         title: i18n("Vyberte pracovní složku")
-        onAccepted: workdirField.text = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
+        onAccepted: {
+            const path = root.urlToPath(selectedFolder)
+            if (path) {
+                workdirField.text = path
+            }
+        }
     }
 
     Kirigami.FormLayout {
-        anchors.left: parent.left
-        anchors.right: parent.right
 
         QQC2.CheckBox {
             id: terminalEnabledCheck
@@ -72,14 +158,8 @@ Item {
             enabled: terminalEnabledCheck.checked
             textRole: "text"
             valueRole: "value"
-            model: Terminals.list.map(t => ({
-                value: t.value,
-                text: (t.bin && root.installed.length > 0 && root.installed.indexOf(t.bin) < 0)
-                    ? i18n("%1 (nenainstalováno)", t.text)
-                    : t.text
-            }))
-            onModelChanged: currentIndex = Math.max(0, indexOfValue(root.cfg_terminalApp))
-            Component.onCompleted: currentIndex = Math.max(0, indexOfValue(root.cfg_terminalApp))
+            model: root.terminalOptions
+            onModelChanged: root.syncTerminalCombo()
             onActivated: root.cfg_terminalApp = currentValue
         }
 
@@ -107,7 +187,10 @@ Item {
                 text: i18n("Vybrat složku…")
                 QQC2.ToolTip.text: text
                 QQC2.ToolTip.visible: hovered
-                onClicked: folderDialog.open()
+                onClicked: {
+                    folderDialog.currentFolder = root.pathToUrl(workdirField.text)
+                    folderDialog.open()
+                }
             }
         }
 
@@ -190,9 +273,10 @@ Item {
 
         QQC2.Button {
             icon.name: "edit-clear-history"
-            text: i18n("Vymazat historii příkazů")
-            enabled: (root.cfg_terminalHistory || []).length > 0
-            onClicked: root.cfg_terminalHistory = []
+            text: root.clearHistoryPending ? i18n("Historie se vymaže po použití")
+                                           : i18n("Vymazat historii příkazů (%1)", root.storedHistoryCount)
+            enabled: !root.clearHistoryPending && root.storedHistoryCount > 0
+            onClicked: root.clearHistoryPending = true
         }
 
         QQC2.Label {

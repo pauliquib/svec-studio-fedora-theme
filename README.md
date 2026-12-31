@@ -8,7 +8,7 @@ install only what you like. The taskbar also runs on [Windows 11](taskbar/window
 | | What it does |
 |---|---|
 | [**Taskbar**](taskbar/README.md) | Icons without labels. The one you point at grows into a pill with the window title. |
-| [**Search bar**](search-bar/README.md) | A command palette in the panel: apps, files, commands, web and system actions. Opens with `Ctrl+K`. |
+| [**Search bar**](search-bar/README.md) | A command palette in the panel: apps, files, commands, web and system actions. Opens with `Ctrl+K`. Optional [LibreWolf plugin](search-bar/plugins/librewolf/README.md): tabs instead of a second search bar. |
 | [**Colours**](colors/README.md) | Panel, title bar, border and accent colours on one System Settings page, with a live preview. |
 | [**Icons**](icons/README.md) | Outline icons for the whole system, in the accent colour, white or black. |
 
@@ -26,6 +26,7 @@ cd svec-studio-fedora-theme
 
 (cd taskbar && ./install.sh)       # then add "Expanding Icons Task Manager" to a panel
 (cd search-bar && ./install.sh)    # then add the search bar to a panel
+(cd search-bar/plugins/librewolf && ./install.sh)    # optional, for LibreWolf
 (cd colors && ./install.sh)        # needs build packages, see colors/README.md
 mkdir -p ~/.local/share/icons && cp -r icons/themes/SvecStudio-* ~/.local/share/icons/
 ```

@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import org.kde.plasma.plasmoid
+import org.kde.kcmutils as KCM
 
-Item {
+KCM.SimpleKCM {
     id: root
 
     property alias cfg_systemEnabled: systemEnabledCheck.checked
@@ -18,6 +18,14 @@ Item {
     property alias cfg_runnerModesEnabled: runnerModesEnabledCheck.checked
     property var cfg_runnerModes: []
 
+    // Prefixes of the modes configured on other pages. The dialog passes every key
+    // as an initial cfg_ property, so these hold the saved values; this page never
+    // changes them, so Apply writes back the same values.
+    property bool cfg_terminalEnabled: false
+    property string cfg_terminalPrefix: ""
+    property bool cfg_filesEnabled: false
+    property string cfg_filesPrefix: ""
+
     // True while this page writes the StringList keys itself, so that only
     // external changes (e.g. the "Defaults" button) reload the working copies.
     property bool saving: false
@@ -26,8 +34,8 @@ Item {
     readonly property var duplicates: {
         const used = []
         const add = (enabled, prefix) => { if (enabled && prefix) used.push(prefix) }
-        add(Plasmoid.configuration.terminalEnabled, Plasmoid.configuration.terminalPrefix)
-        add(Plasmoid.configuration.filesEnabled, Plasmoid.configuration.filesPrefix)
+        add(cfg_terminalEnabled, cfg_terminalPrefix)
+        add(cfg_filesEnabled, cfg_filesPrefix)
         add(systemEnabledCheck.checked, systemPrefixField.text)
         add(webEnabledCheck.checked, webPrefixField.text)
         add(helpEnabledCheck.checked, helpPrefixField.text)
@@ -92,8 +100,6 @@ Item {
     }
 
     Kirigami.FormLayout {
-        anchors.left: parent.left
-        anchors.right: parent.right
 
         Kirigami.InlineMessage {
             Layout.fillWidth: true

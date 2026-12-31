@@ -2,19 +2,36 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.kcmutils as KCM
+import org.kde.plasma.plasmoid
 
-Item {
+KCM.SimpleKCM {
     id: root
 
     property alias cfg_historyEnabled: enabledCheck.checked
     property alias cfg_historyShowOnFocus: showOnFocusCheck.checked
     property alias cfg_historyMax: maxSpin.value
-    property var cfg_history: []
+
+    // "history" is deliberately not exposed as cfg_history: the widget keeps adding
+    // entries while this dialog is open and Apply would write back the stale copy
+    // taken when the page was opened. Clearing is applied in saveConfig() instead,
+    // which the dialog calls before it copies the cfg_ properties.
+    property bool clearPending: false
+    readonly property bool unsavedChanges: clearPending
+
+    readonly property int storedCount: {
+        const config = typeof Plasmoid !== "undefined" && Plasmoid ? Plasmoid.configuration : null
+        return config && config.history ? config.history.length : 0
+    }
+
+    function saveConfig() {
+        if (clearPending && Plasmoid && Plasmoid.configuration) {
+            Plasmoid.configuration.history = []
+        }
+        clearPending = false
+    }
 
     Kirigami.FormLayout {
-        anchors.left: parent.left
-        anchors.right: parent.right
-
         QQC2.CheckBox {
             id: enabledCheck
             Kirigami.FormData.label: i18n("Historie:")
@@ -41,14 +58,14 @@ Item {
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
-                text: String((root.cfg_history || []).length)
+                text: root.clearPending ? i18n("0 (po použití)") : String(root.storedCount)
             }
 
             QQC2.Button {
                 icon.name: "edit-clear-history"
                 text: i18n("Vymazat historii")
-                enabled: (root.cfg_history || []).length > 0
-                onClicked: root.cfg_history = []
+                enabled: !root.clearPending && root.storedCount > 0
+                onClicked: root.clearPending = true
             }
         }
     }

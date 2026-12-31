@@ -13,19 +13,32 @@ Item {
     property bool busy: false
     property string emptyText: i18n("Nic neodpovídá")
 
-    readonly property var shortcuts: [
-        { key: "Enter", text: i18n("Spustit vybranou položku") },
-        { key: "Shift+Enter", text: i18n("První akce položky") },
-        { key: "Alt+Enter", text: i18n("Druhá akce položky") },
-        { key: "Ctrl+Enter", text: i18n("Spustit celý text v terminálu") },
-        { key: "Tab", text: i18n("Doplnit vybranou položku do pole") },
-        { key: "↑ ↓", text: i18n("Pohyb ve výsledcích") },
-        { key: "Esc", text: i18n("Vymazat a zavřít") },
-        { key: "Ctrl+K", text: i18n("Přejít do vyhledávacího pole (globální zkratka)") }
-    ]
+    // Keyboard shortcuts handled by the core (main.qml) and by the result views
+    function shortcutList() {
+        const list = [
+            { key: "Enter", text: i18n("Spustit vybranou položku") },
+            { key: "Shift+Enter", text: i18n("První akce položky") },
+            { key: "Alt+Enter", text: i18n("Druhá akce položky") },
+            { key: "Ctrl+Enter", text: i18n("Spustit celý text v terminálu") },
+            { key: "Tab", text: i18n("Doplnit vybranou položku do pole") },
+            { key: "↑ ↓", text: i18n("Pohyb ve výsledcích (také Ctrl+P / Ctrl+N)") },
+            { key: "PageUp PageDown", text: i18n("Posun výběru o 5 položek") },
+            { key: "End →", text: i18n("Přijmout našeptávání (šedý text na konci)") }
+        ]
+        const escClears = core && core.cfg.escClearsFirst
+        list.push({ key: "Esc", text: escClears
+            ? i18n("Vymazat text; další Esc zavře okno")
+            : i18n("Vymazat a zavřít") })
+        // Global shortcut of the widget; empty when none is set
+        const global = core ? String(core.shortcutText || "") : ""
+        if (global.length > 0) {
+            list.push({ key: global, text: i18n("Přejít do vyhledávacího pole odkudkoli (globální zkratka)") })
+        }
+        return list
+    }
 
     function update() {
-        if (!active) {
+        if (!active || !core) {
             items = []
             return
         }
@@ -45,7 +58,7 @@ Item {
                 })
             }
         })
-        shortcuts.forEach(s => {
+        shortcutList().forEach(s => {
             if (matches(s.key + " " + s.text)) {
                 result.push({
                     text: s.key,
@@ -66,6 +79,7 @@ Item {
         target: provider.core
         ignoreUnknownSignals: true
         function onModesChanged() { provider.update() }
+        function onShortcutTextChanged() { provider.update() }
     }
 
     function activate(index, modifiers) {

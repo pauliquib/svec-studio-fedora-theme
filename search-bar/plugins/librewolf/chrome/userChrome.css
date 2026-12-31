@@ -1,0 +1,54 @@
+/* Search Bar plugin for LibreWolf: the tabs take the place of the address bar and the
+ * separate tab row disappears. Searching is done from the Search Bar in the Plasma panel.
+ * Ctrl+L (or typing on a new tab) temporarily shows the original address bar in the same place.
+ * Not applied while customizing toolbars, in pop-up windows and with vertical tabs. */
+
+:root:not([customizing], [popup-window], [taskbartab], [mini-window])
+  #navigator-toolbox:not([tabs-hidden]) {
+  position: relative;
+
+  /* The address bar keeps its place (and anchors permission dialogs) but is not visible. */
+  #urlbar-container {
+    anchor-name: --ff-urlbar;
+    flex: 1 1 auto !important;
+    width: auto !important;
+    max-width: none !important;
+    margin-inline: 4px !important;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #nav-bar toolbarspring { display: none !important; }
+
+  /* Tabs exactly over the address bar */
+  #TabsToolbar {
+    position: absolute !important;
+    position-anchor: --ff-urlbar;
+    top: anchor(--ff-urlbar top);
+    bottom: anchor(--ff-urlbar bottom);
+    left: anchor(--ff-urlbar left);
+    right: anchor(--ff-urlbar right);
+    z-index: 2;
+    min-width: 0;
+    background: none !important;
+    color: var(--toolbar-color, inherit) !important;
+    align-items: center;
+
+    > .titlebar-spacer,
+    > .titlebar-buttonbox-container { display: none !important; }
+  }
+
+  /* The navigation bar takes over the window buttons */
+  #nav-bar { -moz-window-dragging: drag; }
+  #toolbar-menubar[autohide] ~ #nav-bar > .titlebar-buttonbox-container { display: flex !important; }
+
+  /* The selected tab must stand out on the toolbar in the dark theme too */
+  .tabbrowser-tab:is([selected], [multiselected]) .tab-background {
+    background: color-mix(in srgb, currentColor 14%, transparent) !important;
+  }
+
+  /* Fallback: the original address bar */
+  &:has(#urlbar[focused]:is([pageproxystate="valid"], [usertyping], [open])) {
+    #urlbar-container { opacity: 1; pointer-events: auto; }
+    #TabsToolbar { opacity: 0 !important; pointer-events: none; }
+  }
+}
